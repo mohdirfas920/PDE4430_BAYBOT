@@ -1,0 +1,121 @@
+# Parameters for the BayBot nodes (loaded by baybot_tasks/launch/tools.launch.py).
+# Change values here; no rebuild needed with --symlink-install.
+
+cmd_mux_safety:
+  ros__parameters:
+    rate: 20.0
+    cmd_timeout: 0.5          # s; a quiet source counts as zero
+    max_linear: 0.35          # m/s
+    max_angular: 1.2          # rad/s
+    corridor_half_width: 0.24 # m; robot half width (0.226) + margin; wider would see the bay side walls as "behind"
+    payload_zone_x: 0.62      # m; returns closer than this ahead are the carried object (cradled big sphere reaches 0.6)
+    front_slow_dist: 1.0      # m; start slowing down
+    front_stop_dist: 0.70     # m; only creep forward inside this
+    creep_speed: 0.08         # m/s
+    rear_half_width: 0.21     # m; corridor checked when reversing (wheels are 0.19 m from the centre)
+    rear_stop_dist: 0.30      # m; no reversing inside this
+    scan_timeout: 1.0         # s without /scan -> blind
+    blind_speed: 0.10         # m/s cap while blind
+
+gate_commander:
+  ros__parameters:
+    # Claw poses [arm, finger] in rad (v8). Arm: 0 folded back, 3.14 straight ahead.
+    # Finger: 0 in line with the arm, + bends inward, 3.14 folded back onto the arm.
+    stow_pose: [0.0, 3.14159]       # spawn pose, fits 0.5 m x 0.5 m
+    tuck_pose: [3.14159, 1.92]      # closed box ahead, driving around empty
+    open_pose: [2.618, 0.524]       # 0.8 m mouth for small objects
+    close_pose: [3.14159, 1.92]     # cages a small object
+    release_pose: [3.14159, 3.14159]  # fingers folded back: nothing in front of the object
+    wide_pose: [2.443, 0.698]       # 0.89 m mouth for the 0.6 m sphere
+    hug_pose: [2.670, 1.518]        # fingers hooked in front of the sphere's widest point
+    let_go_pose: [2.670, 0.471]     # fingers straight: frees the sphere inside the 1 m bay
+    tolerance: 0.08
+    stall_speed: 0.05
+    stall_time: 0.6
+
+camera_detector:
+  ros__parameters:
+    # Must match the camera mounting in baybot_description/urdf/baybot.urdf.xacro
+    camera_x: 0.13            # m ahead of the axle
+    camera_z: 0.37            # m above the floor
+    camera_pitch: 0.45        # rad, tilted down
+    hfov: 1.396               # used only until /camera/camera_info arrives
+    # OpenCV HSV ranges [h_min, s_min, v_min, h_max, s_max, v_max]; H 0-180.
+    # h_min > h_max wraps around (red). Set for the assessment_bay world:
+    # large sphere blue (0.1 0.3 0.9), small sphere red, cylinder green,
+    # strip yellow (1.0 0.8 0.0). Blue needs s_min 170 so the light-blue
+    # start pad (saturation ~107) is not taken for an object.
+    object_colours: ["red", "blue", "green"]
+    hsv_red:   [170, 120, 50, 10, 255, 255]
+    hsv_blue:  [100, 170, 40, 130, 255, 255]
+    hsv_green: [45, 100, 40, 85, 255, 255]
+    strip_hsv: [18, 150, 100, 35, 255, 255]   # yellow floor strip
+    min_area: 120             # px
+    strip_min_area: 250       # px
+    max_range: 5.0            # m
+    large_min_width: 0.35     # m; wider spheres are "large" (0.6 m vs 0.2 m)
+    # Prior knowledge from the brief / world README (colour -> object, diameter).
+    # Remove a colour from known_colours to fall back on the shape classifier.
+    known_colours: ["blue", "red", "green"]
+    known_labels:  ["large_sphere", "small_sphere", "cylinder"]
+    known_sizes:   [0.6, 0.2, 0.2]
+    cylinder_aspect: 1.5      # height / width above this = cylinder
+    publish_debug: true
+
+lidar_detector:
+  ros__parameters:
+    lidar_x: 0.0
+    cluster_gap: 0.10
+    split_threshold: 0.03
+    min_wall_length: 0.30
+    bay_min_width: 0.6        # assessment bay: 1.0 m inside
+    bay_max_width: 2.0
+    corner_tolerance: 0.25
+    object_min_radius: 0.03
+    object_max_radius: 0.30
+
+auto_push:
+  ros__parameters:
+    search_turn_speed: 0.6
+    approach_speed: 0.30
+    carry_speed: 0.25
+    carry_turn_speed: 0.7
+    push_speed: 0.18
+    back_speed: 0.25
+    capture_distance: 0.45    # m (+ object radius); this close and centred = at the funnel
+    funnel_back_x: 0.165      # m; front face of the funnel's back plate (URDF)
+    funnel_tip_x: 0.30        # m; wing tips (URDF)
+    funnel_mouth_half_width: 0.22
+    claw_reach_small: 0.66    # m ahead of base_link: finger tips in the 'close' pose
+    claw_reach_large: 0.82    # m ahead of base_link: finger tips in the 'let_go' pose
+    line_up_large: false      # v7 line-up strategy; not needed now the claw holds the sphere
+    settle_time: 1.0          # s still before and after letting go, so a ball stops rolling
+    capture_creep: 0.04       # m; push this far past first contact so it sits in the V
+    staging_distance: 0.8     # m in front of the opening, to line up
+    bay_depth: 1.2            # m inside (assessment_bay)
+    bay_width: 1.0            # m inside (assessment_bay)
+    slot_lateral: 0.18        # m; small objects go this far left/right of the bay centre (claw clears the walls by 10 cm)
+    slot_margin: 0.03         # m gap kept to the back wall / other objects
+    large_object_size: 0.4    # m; wider = "large" (goes in last, in the middle)
+    deliver_small_first: true    # small ones first, deep in the bay; the big sphere last (robot + claw + 0.6 m ball do not fit side by side)
+    stall_time: 3.0           # s without getting closer to the wall = stalled, release
+    avoid_half_width: 0.33    # m; corridor half width kept clear of obstacles
+    avoid_lookahead: 1.0      # m
+    avoid_max_deg: 110.0      # how far from the goal direction to look for a gap
+    back_out_distance: 0.8    # m outside the opening after release
+    push_stop_front: 0.50     # m; stop pushing when the back wall is this close (claw reach is added)
+    payload_zone_x: 0.45      # m; LiDAR returns nearer than this ahead are the caged object
+    goal_tolerance: 0.10
+    yaw_tolerance: 0.05
+    target_labels: ["large_sphere", "small_sphere", "cylinder", "object"]
+    max_objects: 3
+    state_timeout: 60.0
+    bay_filter_alpha: 0.3
+    max_relocates: 2          # fresh bay measurements per delivery (at the staging point)
+    locate_look: 1.05         # rad; also look this far either side, past a carried big sphere
+    locate_dwell: 1.2         # s collecting LiDAR sightings per look direction
+    locate_min_sightings: 4
+    max_push_retries: 2       # blocked before the object is inside: back up and retry, never release outside
+    detour_margin: 0.45       # m; corner waypoints this far outside the bay's walls (a detour starts only if the line passes within half of it)
+    bay_wall_thickness: 0.1
+    bay_default_width: 1.0    # used when only the camera strip has been seen
