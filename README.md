@@ -310,3 +310,26 @@ The laptop ran Gazebo at about 30–50 % of real time, so the simulated time is 
 - The LiDAR cannot see objects lower than its scan plane (45 cm), so the small sphere and the cylinder are found with the camera only.
 - Odometry drift is only corrected locally, by measuring the bay again before each push. Using `slam_toolbox` with AMCL would give a map-frame bay pose; the worksheet's Nav2 stack could replace `drive_to` for longer routes.
 - Obstacle avoidance is reactive (it picks a free heading), not a planner. In a dead end it turns and looks again; Nav2 would plan globally.
+
+---
+
+## 11. AI use declaration
+
+I used Claude, an AI assistant, during this project:
+
+- **Code:** helped me design and write most of the ROS 2 code (the Python nodes, robot model, controller settings and launch files) and debug it. It helped fix these errors:
+  - build failing with a missing `catkin_pkg` module (the wrong Python version was being used)
+  - duplicate package names in the workspace
+  - `baybot_tasks` not being found (the terminal was loading a different workspace)
+  - LiDAR returning no readings (wrong Gazebo render engine)
+  - robot picking delivered objects back up out of the bay
+  - false bay detected behind the real bay
+  - robot driving into the back wall of the bay
+  - objects released outside the bay because of odometry drift
+  - large sphere slipping out of the gripper, which led to the claw redesign
+- **README:** helped structure this README and format the results from my log files into tables.
+- **GitHub:** helped set up the repository and commits.
+
+**My own work:** I set up ROS 2 Jazzy, Gazebo Harmonic and the workspace on my laptop, and built and ran the robot in the assessment world. I tested every version, found the errors and problems from the robot's behaviour and its log files, and recorded videos and logs of them so they could be fixed. I chose the final version, and recorded the final autonomous run and the voiceover.
+
+**Understanding:** I have studied the design and understand how the robot works: the claw, the camera and LiDAR perception, the state machine and the safety multiplexer. While fixing the errors with the help of AI, I followed each step and understood the reason for each change.
