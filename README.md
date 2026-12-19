@@ -22,7 +22,7 @@ sudo apt install ros-jazzy-desktop ros-jazzy-ros-gz ros-jazzy-xacro \
 
 # Workspace: this repo + the official world package (assessment_bay)
 mkdir -p ~/pde4430_ws/src && cd ~/pde4430_ws/src
-git clone <THIS_REPO_URL> pde4430_baybot
+git clone https://github.com/mohdirfas920/PDE4430_BAYBOT.git pde4430_baybot
 git clone https://github.com/sameerkishore/ros2_assessment_world.git
 cd ~/pde4430_ws
 source /opt/ros/jazzy/setup.bash
