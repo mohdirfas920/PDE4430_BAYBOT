@@ -1,0 +1,164 @@
+<?xml version="1.0"?>
+<!--
+  Simulation extensions for BayBot (Gazebo Harmonic + ros2_control).
+
+  1. <ros2_control>: the joints ros2_control drives.
+       - wheels: velocity command (rad/s)  -> diff_drive_controller
+       - claw:   position command (rad)    -> gate_controller (2 arms + 2 fingers)
+     On a real robot only the <hardware> plugin would change.
+  2. gz_ros2_control plugin: runs the controller_manager inside Gazebo and
+     loads baybot_control/config/baybot_controllers.yaml.
+  3. Sensors: 2D LiDAR and RGB camera. Their data reaches ROS through
+     ros_gz_bridge (baybot_gazebo/config/bridge.yaml).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <ros2_control name="BayBotSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity">
+        <param name="min">-12</param>
+        <param name="max">12</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity">
+        <param name="min">-12</param>
+        <param name="max">12</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Claw arms ('gates'): 0 = folded back (spawn); named poses in baybot_tasks/config/baybot_params.yaml -->
+    <joint name="left_gate_joint">
+      <command_interface name="position">
+        <param name="min">0.0</param>
+        <param name="max">${gate_upper}</param>
+      </command_interface>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <joint name="right_gate_joint">
+      <command_interface name="position">
+        <param name="min">0.0</param>
+        <param name="max">${gate_upper}</param>
+      </command_interface>
+      <state_interface name="position">
+        <param name="initial_value">0.0</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Finger: spawns folded back onto the arm (pi) -->
+    <joint name="left_finger_joint">
+      <command_interface name="position">
+        <param name="min">0.0</param>
+        <param name="max">${finger_upper}</param>
+      </command_interface>
+      <state_interface name="position">
+        <param name="initial_value">3.14159</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Finger: spawns folded back onto the arm (pi) -->
+    <joint name="right_finger_joint">
+      <command_interface name="position">
+        <param name="min">0.0</param>
+        <param name="max">${finger_upper}</param>
+      </command_interface>
+      <state_interface name="position">
+        <param name="initial_value">3.14159</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find baybot_control)/config/baybot_controllers.yaml</parameters>
+      <!-- Gates use a position command; gz_ros2_control turns the position error
+           into a joint velocity with this gain (0.1 is the documented default).
+           Raise it if the gates feel sluggish, lower it if they overshoot. -->
+      <position_proportional_gain>0.1</position_proportional_gain>
+    </plugin>
+  </gazebo>
+
+  <!-- ===================== 2D LiDAR ===================== -->
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <topic>scan</topic>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>${-pi}</min_angle>
+            <max_angle>${pi}</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>1</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>0</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.12</min>
+          <max>8.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== RGB camera ===================== -->
+  <!-- Gazebo renders along camera_link +x; ROS consumers get camera_optical_link as frame_id -->
+  <gazebo reference="camera_link">
+    <sensor name="camera" type="camera">
+      <gz_frame_id>camera_optical_link</gz_frame_id>
+      <topic>camera/image_raw</topic>
+      <update_rate>15</update_rate>
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <camera>
+        <camera_info_topic>camera/camera_info</camera_info_topic>
+        <horizontal_fov>1.396</horizontal_fov>  <!-- 80 degrees -->
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>15.0</far>
+        </clip>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.005</stddev>
+        </noise>
+      </camera>
+    </sensor>
+  </gazebo>
+
+</robot>

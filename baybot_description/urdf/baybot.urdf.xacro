@@ -1,0 +1,403 @@
+<?xml version="1.0"?>
+<!--
+  BayBot: a differential-drive pushing robot for the PDE4430 loading-bay task.
+
+  Design idea
+    * A passive V-shaped FUNNEL on the front (a back plate and two angled wings).
+      Any round object pushed into it slides to the centre line, so the robot
+      can push a large sphere, a small sphere or an upright cylinder without
+      the object rolling off to one side.
+    * A two-link CLAW on each side (v8), hinged at the wing tips: an ARM
+      (0.35 m) plus a FINGER (0.20 m) on an elbow joint at the arm's tip.
+      At spawn the arms are folded back along the sides and the fingers are
+      folded back onto the arms (robot fits in 0.5 m x 0.5 m).
+        - small objects: arms straight ahead, fingers turned inward = a closed box
+        - the 0.6 m sphere: arms splayed round it, fingers hooked in FRONT of its
+          widest point, so it is held from all sides and cannot squeeze out
+          (a straight gate hinged at the wing tips can only touch it behind
+          its widest point, which pushes it out; that was the v7 problem)
+      Objects are only ever moved by physical contact (no attach / teleport).
+    * A 360 degree 2D LiDAR on a mast at 0.45 m: above the funnel, below the
+      0.5 m bay walls, so it sees the bay, obstacles and the large sphere.
+    * A forward camera tilted down, to see the objects and the coloured
+      floor strip that marks the bay opening.
+
+  Frames (REP 103 / REP 105: x forward, y left, z up)
+    base_footprint -> base_link (wheel axle height) -> everything else
+    camera_link (x forward, used by Gazebo) -> camera_optical_link (z forward, used by ROS)
+
+  Every dimension is a property below; change it here and the whole robot updates.
+  Units: metres, kilograms, radians.
+-->
+<robot name="baybot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find baybot_description)/urdf/inertial_macros.xacro"/>
+
+  <!-- ===================== Parameters ===================== -->
+  <!-- Chassis -->
+  <xacro:property name="chassis_length"   value="0.30"/>
+  <xacro:property name="chassis_width"    value="0.30"/>
+  <xacro:property name="chassis_height"   value="0.10"/>
+  <xacro:property name="chassis_mass"     value="3.0"/>
+  <xacro:property name="ground_clearance" value="0.025"/>
+
+  <!-- Wheels -->
+  <xacro:property name="wheel_radius" value="0.05"/>
+  <xacro:property name="wheel_width"  value="0.035"/>
+  <xacro:property name="wheel_mass"   value="0.3"/>
+  <!-- Centre-to-centre distance; must match baybot_control/config/baybot_controllers.yaml -->
+  <xacro:property name="wheel_separation" value="${chassis_width + wheel_width + 0.01}"/>
+
+  <!-- Casters: one at the back, one at the front (the funnel makes the robot nose-heavy).
+       The front one sits 2 mm above the floor so the robot never rocks on four points. -->
+  <xacro:property name="caster_radius" value="${wheel_radius - ground_clearance}"/>
+  <xacro:property name="caster_mass"   value="0.1"/>
+
+  <!-- Funnel (all heights measured from the FLOOR) -->
+  <xacro:property name="plate_thickness"   value="0.012"/>
+  <xacro:property name="plate_bottom"      value="0.010"/>  <!-- low enough to catch a small sphere -->
+  <xacro:property name="plate_top"         value="0.330"/>  <!-- above the large sphere's centre (0.30 m), so it cannot climb over -->
+  <xacro:property name="funnel_back_half"  value="0.10"/>   <!-- half width of the back plate -->
+  <xacro:property name="funnel_tip_x"      value="0.30"/>   <!-- x of the wing tips (from the axle) -->
+  <xacro:property name="funnel_tip_half"   value="0.22"/>   <!-- half width at the wing tips -->
+  <xacro:property name="funnel_mass"       value="0.25"/>
+
+  <!-- Claw arms (hinged at the wing tips) and fingers (hinged at the arm tips) -->
+  <xacro:property name="gate_length"   value="0.35"/>  <!-- arm: folded back it ends at x = -0.05, inside the footprint -->
+  <xacro:property name="finger_length" value="0.20"/>  <!-- folded back onto the arm at spawn -->
+  <xacro:property name="finger_upper"  value="3.20"/>
+  <xacro:property name="gate_mass"   value="0.1"/>
+  <!-- Joint range: 0 = folded back (spawn), ~2.54 = open (splayed forward), ~3.89 = closed (tips meet in front) -->
+  <xacro:property name="gate_upper"  value="3.60"/>
+
+  <!-- Sensors (heights from the floor) -->
+  <xacro:property name="lidar_radius" value="0.035"/>
+  <xacro:property name="lidar_height" value="0.04"/>
+  <xacro:property name="lidar_z_floor" value="0.45"/>      <!-- above the funnel, below the 0.5 m bay walls -->
+  <xacro:property name="lidar_mass"   value="0.15"/>
+  <xacro:property name="camera_x"     value="0.13"/>
+  <xacro:property name="camera_z_floor" value="0.37"/>  <!-- just above the funnel plates -->
+  <xacro:property name="camera_pitch" value="0.45"/>       <!-- rad, tilted down; keep in sync with baybot_tasks/config/perception.yaml -->
+
+  <!-- ===================== Derived values ===================== -->
+  <!-- base_link is at axle height, so a height above the floor h is (h - wheel_radius) in base_link -->
+  <xacro:property name="floor_z"    value="${-wheel_radius}"/>
+  <xacro:property name="chassis_z"  value="${floor_z + ground_clearance + chassis_height / 2.0}"/>
+  <xacro:property name="chassis_top" value="${floor_z + ground_clearance + chassis_height}"/>
+  <xacro:property name="plate_h"    value="${plate_top - plate_bottom}"/>
+  <xacro:property name="plate_z"    value="${floor_z + (plate_top + plate_bottom) / 2.0}"/>
+  <xacro:property name="back_x"     value="${chassis_length / 2.0 + plate_thickness / 2.0}"/>
+  <xacro:property name="wing_x0"    value="${back_x + plate_thickness / 2.0}"/>
+  <xacro:property name="wing_dx"    value="${funnel_tip_x - wing_x0}"/>
+  <xacro:property name="wing_dy"    value="${funnel_tip_half - funnel_back_half}"/>
+  <xacro:property name="wing_len"   value="${sqrt(wing_dx * wing_dx + wing_dy * wing_dy)}"/>
+  <xacro:property name="wing_yaw"   value="${atan2(wing_dy, wing_dx)}"/>
+  <xacro:property name="lidar_z"    value="${floor_z + lidar_z_floor}"/>
+  <xacro:property name="camera_z"   value="${floor_z + camera_z_floor}"/>
+
+  <!-- ===================== Materials (RViz colours) ===================== -->
+  <material name="teal">   <color rgba="0.0 0.55 0.55 1.0"/></material>
+  <material name="black">  <color rgba="0.1 0.1 0.1 1.0"/></material>
+  <material name="grey">   <color rgba="0.55 0.55 0.55 1.0"/></material>
+  <material name="dark">   <color rgba="0.25 0.25 0.28 1.0"/></material>
+  <material name="orange"> <color rgba="1.0 0.5 0.0 1.0"/></material>
+  <!-- Gates are unsaturated (silver) so the camera's colour detectors never mistake them for an object or the strip -->
+  <material name="silver"> <color rgba="0.85 0.85 0.88 1.0"/></material>
+
+  <!-- ===================== base_footprint and base_link ===================== -->
+  <link name="base_footprint"/>
+  <link name="base_link"/>
+
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== Chassis ===================== -->
+  <link name="chassis_link">
+    <visual>
+      <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+      <material name="teal"/>
+    </visual>
+    <collision>
+      <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+    </collision>
+    <xacro:inertial_box mass="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+
+  <joint name="chassis_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="chassis_link"/>
+    <origin xyz="0 0 ${chassis_z}" rpy="0 0 0"/>
+  </joint>
+  <gazebo reference="chassis_link">
+    <mu1>0.3</mu1><mu2>0.3</mu2>
+  </gazebo>
+
+  <!-- ===================== Drive wheels ===================== -->
+  <!-- side: "left" or "right"; reflect: +1 for left, -1 for right -->
+  <xacro:macro name="wheel" params="side reflect">
+    <link name="${side}_wheel_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+      <xacro:inertial_cylinder mass="${wheel_mass}" length="${wheel_width}" radius="${wheel_radius}">
+        <origin xyz="0 0 0" rpy="${-pi/2} 0 0"/>
+      </xacro:inertial_cylinder>
+    </link>
+
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel_link"/>
+      <origin xyz="0 ${reflect * wheel_separation / 2.0} 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+
+    <gazebo reference="${side}_wheel_link">
+      <mu1>1.2</mu1>
+      <mu2>1.2</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:wheel side="left"  reflect="1"/>
+  <xacro:wheel side="right" reflect="-1"/>
+
+  <!-- ===================== Casters ===================== -->
+  <!-- name, x position, lift above the floor -->
+  <xacro:macro name="caster" params="name x lift">
+    <link name="${name}_caster_link">
+      <visual>
+        <geometry><sphere radius="${caster_radius}"/></geometry>
+        <material name="grey"/>
+      </visual>
+      <collision>
+        <geometry><sphere radius="${caster_radius}"/></geometry>
+      </collision>
+      <xacro:inertial_sphere mass="${caster_mass}" radius="${caster_radius}">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_sphere>
+    </link>
+    <joint name="${name}_caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_caster_link"/>
+      <origin xyz="${x} 0 ${floor_z + caster_radius + lift}" rpy="0 0 0"/>
+    </joint>
+    <!-- Frictionless: behaves like a ball transfer unit -->
+    <gazebo reference="${name}_caster_link">
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:caster name="rear"  x="${-chassis_length / 2.0 + caster_radius + 0.02}" lift="0.0"/>
+  <xacro:caster name="front" x="${ chassis_length / 2.0 - caster_radius - 0.02}" lift="0.002"/>
+
+  <!-- ===================== Funnel (passive) ===================== -->
+  <!-- A plate: name, centre x, centre y, yaw, length (along its local x) -->
+  <xacro:macro name="funnel_plate" params="name x y yaw length">
+    <link name="${name}_link">
+      <visual>
+        <geometry><box size="${length} ${plate_thickness} ${plate_h}"/></geometry>
+        <material name="dark"/>
+      </visual>
+      <collision>
+        <geometry><box size="${length} ${plate_thickness} ${plate_h}"/></geometry>
+      </collision>
+      <xacro:inertial_box mass="${funnel_mass}" x="${length}" y="${plate_thickness}" z="${plate_h}">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${x} ${y} ${plate_z}" rpy="0 0 ${yaw}"/>
+    </joint>
+    <!-- Low friction so objects slide into the centre of the V instead of sticking to a wing -->
+    <gazebo reference="${name}_link">
+      <mu1>0.15</mu1>
+      <mu2>0.15</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Back plate: across the front face of the chassis (yaw pi/2 turns its length onto y) -->
+  <xacro:funnel_plate name="funnel_back" x="${back_x}" y="0" yaw="${pi/2}"
+                      length="${2.0 * funnel_back_half + plate_thickness}"/>
+  <!-- Wings: from the back plate edges out to the tips -->
+  <xacro:funnel_plate name="funnel_left_wing"
+                      x="${wing_x0 + wing_dx / 2.0}" y="${funnel_back_half + wing_dy / 2.0}"
+                      yaw="${wing_yaw}" length="${wing_len}"/>
+  <xacro:funnel_plate name="funnel_right_wing"
+                      x="${wing_x0 + wing_dx / 2.0}" y="${-(funnel_back_half + wing_dy / 2.0)}"
+                      yaw="${-wing_yaw}" length="${wing_len}"/>
+
+  <!-- ===================== Gates (actuated) ===================== -->
+  <!-- The joint frame is turned by pi so the gate points BACKWARDS at q = 0 (folded).
+       The axis is mirrored (-z on the left, +z on the right) so the same command
+       swings both gates outwards first, then forwards, then inwards. -->
+  <xacro:macro name="gate" params="side reflect">
+    <link name="${side}_gate_link">
+      <visual>
+        <origin xyz="${gate_length / 2.0} 0 0" rpy="0 0 0"/>
+        <geometry><box size="${gate_length} ${plate_thickness} ${plate_h}"/></geometry>
+        <material name="silver"/>
+      </visual>
+      <visual>
+        <!-- hinge post -->
+        <geometry><cylinder radius="0.012" length="${plate_h}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin xyz="${gate_length / 2.0} 0 0" rpy="0 0 0"/>
+        <geometry><box size="${gate_length} ${plate_thickness} ${plate_h}"/></geometry>
+      </collision>
+      <xacro:inertial_box mass="${gate_mass}" x="${gate_length}" y="${plate_thickness}" z="${plate_h}">
+        <origin xyz="${gate_length / 2.0} 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+    <joint name="${side}_gate_joint" type="revolute">
+      <parent link="base_link"/>
+      <child link="${side}_gate_link"/>
+      <origin xyz="${funnel_tip_x} ${reflect * funnel_tip_half} ${plate_z}" rpy="0 0 ${pi}"/>
+      <axis xyz="0 0 ${-reflect}"/>
+      <limit lower="0.0" upper="${gate_upper}" effort="8.0" velocity="2.5"/>
+      <dynamics damping="0.05" friction="0.0"/>
+    </joint>
+    <gazebo reference="${side}_gate_link">
+      <mu1>0.15</mu1>
+      <mu2>0.15</mu2>
+    </gazebo>
+
+    <!-- Finger: same axis sign as the arm, so a positive angle bends it INWARD.
+         0 = in line with the arm, pi = folded back onto the arm (spawn). -->
+    <link name="${side}_finger_link">
+      <visual>
+        <origin xyz="${finger_length / 2.0} 0 0" rpy="0 0 0"/>
+        <geometry><box size="${finger_length} ${plate_thickness} ${plate_h}"/></geometry>
+        <material name="silver"/>
+      </visual>
+      <visual>
+        <geometry><cylinder radius="0.012" length="${plate_h}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin xyz="${finger_length / 2.0} 0 0" rpy="0 0 0"/>
+        <geometry><box size="${finger_length} ${plate_thickness} ${plate_h}"/></geometry>
+      </collision>
+      <xacro:inertial_box mass="${gate_mass * 0.6}" x="${finger_length}" y="${plate_thickness}" z="${plate_h}">
+        <origin xyz="${finger_length / 2.0} 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+    <joint name="${side}_finger_joint" type="revolute">
+      <parent link="${side}_gate_link"/>
+      <child link="${side}_finger_link"/>
+      <origin xyz="${gate_length} 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 ${-reflect}"/>
+      <limit lower="0.0" upper="${finger_upper}" effort="6.0" velocity="2.5"/>
+      <dynamics damping="0.05" friction="0.0"/>
+    </joint>
+    <gazebo reference="${side}_finger_link">
+      <mu1>0.3</mu1>
+      <mu2>0.3</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:gate side="left"  reflect="1"/>
+  <xacro:gate side="right" reflect="-1"/>
+
+  <!-- ===================== Sensor mast + LiDAR ===================== -->
+  <xacro:property name="mast_len" value="${lidar_z - lidar_height / 2.0 - chassis_top}"/>
+  <link name="mast_link">
+    <visual>
+      <geometry><cylinder radius="0.015" length="${mast_len}"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="0.015" length="${mast_len}"/></geometry>
+    </collision>
+    <xacro:inertial_cylinder mass="0.1" length="${mast_len}" radius="0.015">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_cylinder>
+  </link>
+  <joint name="mast_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="mast_link"/>
+    <origin xyz="0 0 ${chassis_top + mast_len / 2.0}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="${lidar_radius}" length="${lidar_height}"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="${lidar_radius}" length="${lidar_height}"/></geometry>
+    </collision>
+    <xacro:inertial_cylinder mass="${lidar_mass}" length="${lidar_height}" radius="${lidar_radius}">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_cylinder>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0 0 ${lidar_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== Camera ===================== -->
+  <xacro:property name="cam_post_len" value="${camera_z - 0.015 - chassis_top}"/>
+  <link name="camera_post_link">
+    <visual>
+      <geometry><box size="0.015 0.015 ${cam_post_len}"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <geometry><box size="0.015 0.015 ${cam_post_len}"/></geometry>
+    </collision>
+    <xacro:inertial_box mass="0.05" x="0.015" y="0.015" z="${cam_post_len}">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+  <joint name="camera_post_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_post_link"/>
+    <origin xyz="${camera_x - 0.01} 0 ${chassis_top + cam_post_len / 2.0}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="camera_link">
+    <visual>
+      <geometry><box size="0.03 0.06 0.03"/></geometry>
+      <material name="black"/>
+    </visual>
+    <collision>
+      <geometry><box size="0.03 0.06 0.03"/></geometry>
+    </collision>
+    <xacro:inertial_box mass="0.05" x="0.03" y="0.06" z="0.03">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_x} 0 ${camera_z}" rpy="0 ${camera_pitch} 0"/>
+  </joint>
+
+  <!-- ROS image convention: z forward, x right, y down -->
+  <link name="camera_optical_link"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <!-- Simulation parts: ros2_control, Gazebo plugin, LiDAR and camera sensors -->
+  <xacro:include filename="$(find baybot_description)/urdf/baybot.gazebo.xacro"/>
+
+</robot>
