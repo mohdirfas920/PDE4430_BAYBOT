@@ -307,6 +307,6 @@ The laptop ran Gazebo at about 30–50 % of real time, so the simulated time is 
 ## 10. Known limitations / future work
 
 - The camera floor projection assumes a flat floor and a known, fixed camera pose.
-- The LiDAR cannot see objects lower than its scan plane (31 cm), so small objects come from the camera only.
-- Odometry drift is not corrected. Using `slam_toolbox` with AMCL would give a map-frame bay pose; the worksheet's Nav2 stack could replace `drive_to` for longer routes.
+- The LiDAR cannot see objects lower than its scan plane (45 cm), so the small sphere and the cylinder are found with the camera only.
+- Odometry drift is only corrected locally, by measuring the bay again before each push. Using `slam_toolbox` with AMCL would give a map-frame bay pose; the worksheet's Nav2 stack could replace `drive_to` for longer routes.
 - Obstacle avoidance is reactive (it picks a free heading), not a planner. In a dead end it turns and looks again; Nav2 would plan globally.
