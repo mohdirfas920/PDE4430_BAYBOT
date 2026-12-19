@@ -4,6 +4,9 @@
 
 [![BayBot video](https://img.youtube.com/vi/FHXvl4EiLY0/hqdefault.jpg)](https://youtu.be/FHXvl4EiLY0)
 
+<p align="center"><img src="docs/baybot_robot.png" alt="BayBot in Gazebo with its claw open" width="420"></p>
+<p align="center"><em>BayBot in Gazebo with its two-link claw opened: the arms and fingers, the funnel, the LiDAR on its mast and the camera.</em></p>
+
 A differential-drive robot that pushes a **large sphere (0.6 m), a small sphere (0.2 m) and an upright cylinder (0.2 × 0.4 m)** through the 1.0 m opening of the three-walled loading bay in the official **`assessment_bay`** world, in **ROS 2 Jazzy + Gazebo Harmonic**.
 It can be driven by keyboard teleop with a safety filter, or run in an **autonomous mode**. In that mode it finds an object with the camera, cages it, finds the bay with the LiDAR and camera, plans where in the bay the object should go, steers round the obstacles, and pushes the object in.
 
@@ -248,7 +251,7 @@ pde4430_baybot/
 ├── baybot_gazebo/       practice_bay world, sim launch, ROS–Gazebo bridge, RViz
 ├── baybot_interfaces/   Detection.msg, DetectionArray.msg
 ├── baybot_tasks/        Python nodes, parameters (config/baybot_params.yaml), launch, unit tests
-├── docs/                rqt_graph.png
+├── docs/                rqt_graph.png, baybot_robot.png
 └── tools/
     └── gen_practice_world.py   regenerates baybot_gazebo/worlds/practice_bay.sdf
 ```
