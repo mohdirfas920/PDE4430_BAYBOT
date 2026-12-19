@@ -1,0 +1,70 @@
+# ros2_control controllers for BayBot.
+#
+# The controller_manager runs inside Gazebo (gz_ros2_control plugin, see
+# baybot_description/urdf/baybot.gazebo.xacro) and loads this file.
+# baybot_gazebo/launch/sim.launch.py then spawns each controller.
+#
+#   ros2 control list_controllers
+#   ros2 control list_hardware_interfaces
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+
+    # /joint_states for wheels and gates
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # TwistStamped on /cmd_vel -> wheel speeds, and wheel odometry on /odom
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+    # Float64MultiArray [left arm, right arm, left finger, right finger] (rad) on /gate_controller/commands
+    gate_controller:
+      type: position_controllers/JointGroupPositionController
+
+
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ["right_wheel_joint"]
+
+    # Must match baybot.urdf.xacro: wheel_separation = 0.30 + 0.035 + 0.01, wheel_radius = 0.05
+    wheel_separation: 0.345
+    wheel_radius: 0.05
+
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    enable_odom_tf: true
+    publish_rate: 50.0
+    open_loop: false
+    pose_covariance_diagonal: [0.001, 0.001, 1000000.0, 1000000.0, 1000000.0, 0.01]
+    twist_covariance_diagonal: [0.001, 0.001, 1000000.0, 1000000.0, 1000000.0, 0.01]
+
+    # Safety: stop if no command for this long (s)
+    cmd_vel_timeout: 0.5
+
+    # Gentle acceleration: a pushed sphere is not left behind when the robot
+    # starts, and does not roll away when it stops.
+    linear.x.has_velocity_limits: true
+    linear.x.max_velocity: 0.4
+    linear.x.min_velocity: -0.4
+    linear.x.has_acceleration_limits: true
+    linear.x.max_acceleration: 0.6
+    linear.x.min_acceleration: -0.6
+    angular.z.has_velocity_limits: true
+    angular.z.max_velocity: 1.5
+    angular.z.min_velocity: -1.5
+    angular.z.has_acceleration_limits: true
+    angular.z.max_acceleration: 2.0
+    angular.z.min_acceleration: -2.0
+
+
+gate_controller:
+  ros__parameters:
+    joints:
+      - left_gate_joint
+      - right_gate_joint
+      - left_finger_joint
+      - right_finger_joint
+    interface_name: position
